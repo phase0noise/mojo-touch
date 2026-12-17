@@ -58,4 +58,10 @@ The [top level](src/probe/probe_top.v) ties the probes, oscillator counters, det
 
 Even on the same FPGA, place and route changes the delays in the LUT chain and the frequencies of the rings. The baseline handles offsets, but it can't guarantee that the taps cover a full clock period or that the thermal correction still fits. Those are the first two things I'd measure again on another board.
 
+## Raw sensor readings
+
+These are the same ten seconds shown in the first plot, before smoothing or temperature correction. Each 10 ms window gives an average discharge time for each pin (teal) and a cycle count for each ring oscillator (orange). The four taps are easiest to spot on P66.
+
+![Four pin discharge times and five ring oscillator counts from 3 to 13 seconds, with four distinct rises on P66](docs/raw-signals.png)
+
 The [lab notes](docs/design-notes.md) cover earlier detectors, heater experiments and measurements from the bench. Some thresholds there belong to older builds. The [Mojo V3 setup guide](docs/running.md) has the ISE build commands, LED assignments and recording instructions.
