@@ -1,6 +1,6 @@
 # Mojo V3 lab notes
 
-These notes cover the early experiments and some unbuilt ideas. See the [README](../README.md) for the current detector and build instructions.
+These notes cover the early experiments and some unbuilt ideas. See the [README](../README.md) for the current detector and the [setup guide](running.md) for build instructions.
 
 ## Physics: what a fingertip on the package changes
 

@@ -1,72 +1,62 @@
-# Mojo V3 touch sensor
+# Sensing touch through a Spartan-6 package
 
-Tap the black Spartan-6 package and LED 0 lights up. The FPGA measures changes in the discharge time of unused I/O pins. Five ring oscillators help compensate for temperature drift. The detector runs entirely in Verilog, the detection is on on the FPGA alone and is fairly reliable. 
+Touch the black FPGA package on a Mojo V3 and LED 0 lights up. The electrodes are four unused I/O pins, one on each side of the chip. The FPGA drives them, measures how long they take to discharge, and decides whether a finger is there. The whole detector runs in Verilog on the FPGA. It has been fairly reliable for deliberate presses. I use USB to record the measurements for analysis.
 
-![Four peaks in the touch score and the corresponding on/off decisions](docs/taps.png)
+In early measurements, a finger shifted the average discharge time on nearby pins by **100 to 160 picoseconds**. The board clock ticks once every **20 nanoseconds**. How do you see a change that small with a counter that only counts whole clocks?
 
-I replayed ten seconds of board data through the [Python detector](tools/detmodel3.py). The dashed line marks the minimum trigger score of 230. Near 12.7 seconds the signal briefly reaches that line, but the detector stays off.
+## Getting fractions of a clock out of a counter
 
-## Try it
+[Each pin probe](src/probe/pin_probe.v) drives its pin high, switches the output to high impedance, then counts 50 MHz clocks until the input reads low. The FPGA's weak internal pull-down gives the charge a path out. I tried a second pin on each side with the pull-down disabled. Those pins stayed high through the measurement interval.
 
-Use a Mojo V3 with an XC6SLX9 and a USB data cable. Leave the eight [sensing pins](src/probe/probe.ucf) disconnected. The pin assignments and timing are specific to this board.
+The trick is to vary **when the pin is released** relative to the sampling clock. Suppose a crossing takes two ticks on most trials and three ticks on the rest. If the fraction of three-tick trials moves from 20% to 20.5%, the mean moves from 2.200 to 2.205 ticks. That's a 100 ps shift. No individual trial needs picosecond resolution.
 
-From PowerShell at the project root, install the Python dependencies and build with Xilinx ISE 14.7. If ISE is installed elsewhere, change the path below. Both the build and the simulator read `ISE_SETTINGS`.
+Each probe keeps just two numbers, a 24-bit sum of elapsed ticks and a 16-bit count of successful crossings. Every 10 ms the FPGA snapshots both. The detector adds up the last ten snapshots before dividing, so each estimate covers 100 ms and updates 100 times a second.
 
-```powershell
-$env:ISE_SETTINGS = "C:\Xilinx\14.7\ISE_DS\settings64.bat"
-py -m pip install -r requirements.txt
-.\build.ps1 probe
-py tools/mojo.py load build/probe/probe_top.bin
+## Why the release circuit has 64 taps
+
+A free-running ring oscillator sets the pace for charging and releasing the pins. At first I expected its phase to wander enough on its own. Then the readings on all four pins would jump together as the chip warmed up.
+
+When the oscillator frequency and the board clock get close to a simple ratio, the releases keep landing at nearly the same few points in a clock cycle. Averaging more samples at those same points leaves a bias.
+
+[The release circuit](src/probe/rel_dither.v) sends the strobe through a chain of LUTs configured as buffers. A multiplexer steps through 64 taps in order, shifting the release time a little on each trial. The tap changes after the falling edge reaches the end of the chain, when all taps are low.
+
+I tried picking taps with a pseudorandom sequence too. It fixed the jumps, but the measured noise roughly tripled. The ordered sweep gave a quieter idle signal.
+
+## A finger also cools the chip
+
+Cooling shortened the measured discharge times on this board. That shift could be larger than the increase from the finger's capacitance. A finger held in one place could make the signal rise and then fade while it was still touching the package.
+
+Five more [ring oscillators](src/common/ro_counter.v) serve as a temperature reference. The [placement constraints](src/probe/probe.ucf) put one near each corner of the die and one near the center. As the chip cooled, the rings sped up. The detector uses the change in their **combined count** to estimate how much of the pin timing shift came from cooling.
+
+The correction in [touch_fast.v](src/probe/touch_fast.v) uses integer arithmetic. A clock tick is represented by 65,536 units, so the divider preserves the small changes in the average.
+
+```text
+mean      = (sum_of_ticks << 16) / crossings
+corrected = mean + ((5 * ring_drift_ppm) >> 4)
+residual  = corrected - tracked_baseline
 ```
 
-The loader uses FPGA RAM by default. Power cycling restores the design in flash.
+The factor of 5/16 came from measurements on this board. Each pin has its own baseline, which adapts slowly during a touch so it takes longer to absorb the signal.
 
-1. Leave the chip untouched for the first three seconds while the baseline settles.
-2. Place the pad of a finger on the center of the package for about half a second.
-3. Lift your finger. Look for one continuous flash on LED 0 and a dark board between touches.
+## From four pins to one LED
 
-## Read the LEDs
+A touch usually moves several pins together. The detector averages the two largest residuals to get a score. The strongest pin gives a rough hint about which side was touched, but the same finger placement can produce a different mix of pin responses after a rebuild.
 
-| LED | Meaning |
-| --- | --- |
-| 0 | Debounced touch decision |
-| 1, 2 | Signal strength and strong-signal flag |
-| 3, 4 | Cooling rate and thermal event |
-| 5 | Measurement noise |
-| 7 and 6 | Approximate side. Bottom 01, right 10, top 11, left blinks |
+![Four peaks in the touch score, with the detector output directly underneath](docs/taps.png)
 
-LEDs 1–7 show diagnostics during a touch. Use LED 0 to judge repeated triggers. Strength is an electrical measurement and varies with contact area.
+This is a [Python replay](tools/detmodel3.py) of a Mojo recording. The dashed line is the minimum turn-on threshold. Look at the small spike near 12.7 seconds. It reaches the line, but LED 0 stays off.
 
-## Record a test
+After three seconds of startup calibration, the FPGA applies two rules at the default 10 ms update interval.
 
-```powershell
-py tools/probe.py watch --events --secs 30
-py tools/probe.py rec data/idle.npz --secs 60
-py tools/probe.py rec data/taps.npz --secs 30
-py tools/detmodel3.py data/idle.npz data/taps.npz
-py tools/sim_touch.py data/taps.npz 3000 --prime
-```
+- **Turn on** after six consecutive updates above both 230 and 12 times the smoothed absolute change in score.
+- **Turn off** after six consecutive updates below 80, or after 30 seconds continuously on.
 
-Keep the board untouched for the idle recording. For the tap recording, leave the first second quiet, then count your taps independently. Compare that count with the recorded transitions. Check for extra flashes both between taps and after the final release.
+The gap between the thresholds keeps the LED steady during a press. The noise check makes short, light taps easier to miss. In one older recording labeled as four pokes, the current model picked up only two.
 
-The ISim replay compares Verilog with the Python model. The optional `--prime` repeats the first 40 samples to approximate an already calibrated board. Omit it to test startup. USB frame gaps and unknown starting conditions can change the replay result.
+## What depends on the Mojo
 
-## Inside the detector
+The [top level](src/probe/probe_top.v) ties the probes, oscillator counters, detector, LEDs and serial link together on a Spartan-6 XC6SLX9. The four active electrodes are P10 (left), P66 (bottom), P82 (right) and P121 (top). Their package geometry, board routing and internal pull-downs all contribute to the discharge time.
 
-Every 10 ms, [touch_fast.v](src/probe/touch_fast.v) updates a 100 ms rolling average for four pull-down pins. It corrects for oscillator drift, subtracts a tracked baseline and averages the two largest deviations. A moving estimate of score variation raises the activation threshold during noisy periods.
+Even on the same FPGA, place and route changes the delays in the LUT chain and the frequencies of the rings. The baseline handles offsets, but it can't guarantee that the taps cover a full clock period or that the thermal correction still fits. Those are the first two things I'd measure again on another board.
 
-The score must exceed both 230 and 12 times the smoothed absolute score change for six consecutive windows. Six windows below 80 release the touch. These timings assume the default measurement interval. Short taps and small contact areas can be missed, especially during noise bursts.
-
-## Project map
-
-| Path | Contents |
-| --- | --- |
-| [src/probe](src/probe) | Main design, sensing logic and placement constraints |
-| [src/common](src/common) | Ring counters, UART, FIFO and arithmetic |
-| [src/link](src/link) | Standalone USB communication test |
-| [constraints](constraints) | Mojo V3 board pins and clock |
-| [sim](sim) | Verilog testbench |
-| [tools](tools) | Loader, telemetry, detector model and simulation driver |
-| [docs/design-notes.md](docs/design-notes.md) | Early experiments and proposed extensions |
-
-Generated binaries and reports live in `build/`. Local recordings live in `data/`. Both directories are excluded from version control.
+The [lab notes](docs/design-notes.md) cover earlier detectors, heater experiments and measurements from the bench. Some thresholds there belong to older builds. The [Mojo V3 setup guide](docs/running.md) has the ISE build commands, LED assignments and recording instructions.
