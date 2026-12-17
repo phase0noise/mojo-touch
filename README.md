@@ -4,7 +4,6 @@ Tap the black Spartan-6 chip on a Mojo V3 and LED 0 lights up. The FPGA senses y
 
 ![Four peaks in the touch score, with the detector output directly underneath](docs/taps.png)
 
-Four taps in ten seconds. The upper trace shows the touch score and the lower trace shows when the detector switched on. Both come from a [Python replay](tools/detmodel3.py) of data recorded on the Mojo.
 
 ## Getting fractions of a clock out of a counter
 
