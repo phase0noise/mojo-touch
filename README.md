@@ -1,10 +1,14 @@
 # Sensing touch through a Spartan-6 package
 
-Touch the black FPGA package on a Mojo V3 and LED 0 lights up. The electrodes are four unused I/O pins, one on each side of the chip. The FPGA drives them, measures how long they take to discharge, and decides whether a finger is there. The whole detector runs in Verilog on the FPGA. It has been fairly reliable for deliberate presses. I use USB to record the measurements for analysis.
+Tap the black Spartan-6 chip on a Mojo V3 and LED 0 lights up. The FPGA senses your finger by timing how long four unused pins take to discharge. Five ring oscillators help compensate for the chip cooling under your finger. The whole detector runs in Verilog on the FPGA, with no external sensor or PC required.
 
-In early measurements, a finger shifted the average discharge time on nearby pins by **100 to 160 picoseconds**. The board clock ticks once every **20 nanoseconds**. How do you see a change that small with a counter that only counts whole clocks?
+![Four peaks in the touch score, with the detector output directly underneath](docs/taps.png)
+
+Four taps in ten seconds. The upper trace shows the touch score and the lower trace shows when the detector switched on. Both come from a [Python replay](tools/detmodel3.py) of data recorded on the Mojo.
 
 ## Getting fractions of a clock out of a counter
+
+In early measurements, a finger shifted the average discharge time on nearby pins by **100 to 160 picoseconds**. The board clock ticks once every **20 nanoseconds**. How do you see a change that small with a counter that only counts whole clocks?
 
 [Each pin probe](src/probe/pin_probe.v) drives its pin high, switches the output to high impedance, then counts 50 MHz clocks until the input reads low. The FPGA's weak internal pull-down gives the charge a path out. I tried a second pin on each side with the pull-down disabled. Those pins stayed high through the measurement interval.
 
@@ -42,16 +46,12 @@ The factor of 5/16 came from measurements on this board. Each pin has its own ba
 
 A touch usually moves several pins together. The detector averages the two largest residuals to get a score. The strongest pin gives a rough hint about which side was touched, but the same finger placement can produce a different mix of pin responses after a rebuild.
 
-![Four peaks in the touch score, with the detector output directly underneath](docs/taps.png)
-
-This is a [Python replay](tools/detmodel3.py) of a Mojo recording. The dashed line is the minimum turn-on threshold. Look at the small spike near 12.7 seconds. It reaches the line, but LED 0 stays off.
-
 After three seconds of startup calibration, the FPGA applies two rules at the default 10 ms update interval.
 
 - **Turn on** after six consecutive updates above both 230 and 12 times the smoothed absolute change in score.
 - **Turn off** after six consecutive updates below 80, or after 30 seconds continuously on.
 
-The gap between the thresholds keeps the LED steady during a press. The noise check makes short, light taps easier to miss. In one older recording labeled as four pokes, the current model picked up only two.
+The dashed line in the plot marks the minimum threshold of 230. The brief spike near 12.7 seconds reaches it, but the detector stays off. The gap between the thresholds keeps the LED steady during a press. The noise check makes short, light taps easier to miss. In one older recording labeled as four pokes, the current model picked up only two.
 
 ## What depends on the Mojo
 
