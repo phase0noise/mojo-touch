@@ -1,0 +1,33 @@
+# ---- pin electrodes: bare, unconnected user I/O, two per package side ----
+# Chosen from partgen's TQG144 list: plain IO_Lxx pins that are not wired to
+# anything on the Mojo. 2 mA drive, slow slew. Even = pull-down, odd = no pull.
+NET "pad<0>" LOC = P10  | IOSTANDARD = LVCMOS33 | DRIVE = 2 | SLEW = SLOW | PULLDOWN;  # left   (bank 3)
+NET "pad<1>" LOC = P29  | IOSTANDARD = LVCMOS33 | DRIVE = 2 | SLEW = SLOW;            # left
+NET "pad<2>" LOC = P66  | IOSTANDARD = LVCMOS33 | DRIVE = 2 | SLEW = SLOW | PULLDOWN;  # bottom (bank 2)
+NET "pad<3>" LOC = P67  | IOSTANDARD = LVCMOS33 | DRIVE = 2 | SLEW = SLOW;            # bottom
+NET "pad<4>" LOC = P82  | IOSTANDARD = LVCMOS33 | DRIVE = 2 | SLEW = SLOW | PULLDOWN;  # right  (bank 1)
+NET "pad<5>" LOC = P99  | IOSTANDARD = LVCMOS33 | DRIVE = 2 | SLEW = SLOW;            # right
+NET "pad<6>" LOC = P121 | IOSTANDARD = LVCMOS33 | DRIVE = 2 | SLEW = SLOW | PULLDOWN;  # top    (bank 0)
+NET "pad<7>" LOC = P137 | IOSTANDARD = LVCMOS33 | DRIVE = 2 | SLEW = SLOW;            # top
+
+# ---- ring oscillators: die corners + centre (slice grid X0..23, Y0..63) ----
+INST "ro0/*" AREA_GROUP = "AG_ro0";  AREA_GROUP "AG_ro0" RANGE = SLICE_X0Y54:SLICE_X3Y61;
+INST "ro1/*" AREA_GROUP = "AG_ro1";  AREA_GROUP "AG_ro1" RANGE = SLICE_X20Y54:SLICE_X23Y61;
+INST "ro2/*" AREA_GROUP = "AG_ro2";  AREA_GROUP "AG_ro2" RANGE = SLICE_X0Y2:SLICE_X3Y9;
+INST "ro3/*" AREA_GROUP = "AG_ro3";  AREA_GROUP "AG_ro3" RANGE = SLICE_X20Y2:SLICE_X23Y9;
+INST "ro4/*" AREA_GROUP = "AG_ro4";  AREA_GROUP "AG_ro4" RANGE = SLICE_X14Y28:SLICE_X17Y35;
+# free-running release oscillator (async timebase for pin electrodes), left edge
+INST "rorel/*" AREA_GROUP = "AG_rorel";  AREA_GROUP "AG_rorel" RANGE = SLICE_X0Y28:SLICE_X3Y35;
+# release dither delay line (64 LUT stages) next to it
+INST "u_rdith/*" AREA_GROUP = "AG_rdith";  AREA_GROUP "AG_rdith" RANGE = SLICE_X0Y36:SLICE_X3Y45;
+NET "u_rdith/c<*>" TIG;
+
+# ---- heater groups: one per quadrant ----
+INST "h0/*" AREA_GROUP = "AG_h0";  AREA_GROUP "AG_h0" RANGE = SLICE_X4Y42:SLICE_X9Y51;
+INST "h1/*" AREA_GROUP = "AG_h1";  AREA_GROUP "AG_h1" RANGE = SLICE_X16Y42:SLICE_X21Y51;
+INST "h2/*" AREA_GROUP = "AG_h2";  AREA_GROUP "AG_h2" RANGE = SLICE_X4Y12:SLICE_X9Y21;
+INST "h3/*" AREA_GROUP = "AG_h3";  AREA_GROUP "AG_h3" RANGE = SLICE_X16Y12:SLICE_X21Y21;
+
+# async/oscillator nets are not timed against clk
+NET "ro?/pre<*>" TIG;
+NET "rorel/pre<*>" TIG;
