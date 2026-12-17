@@ -1,6 +1,6 @@
 # Mojo V3 touch sensor
 
-Tap the black Spartan-6 package and LED 0 lights up. The FPGA measures changes in the discharge time of unused I/O pins. Five ring oscillators help compensate for temperature drift. The detector runs entirely in Verilog, so the board can show touches without a PC doing the processing.
+Tap the black Spartan-6 package and LED 0 lights up. The FPGA measures changes in the discharge time of unused I/O pins. Five ring oscillators help compensate for temperature drift. The detector runs entirely in Verilog, the detection is on on the FPGA alone and is fairly reliable. 
 
 ![Four peaks in the touch score and the corresponding on/off decisions](docs/taps.png)
 
